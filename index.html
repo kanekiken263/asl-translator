@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>ASL Translator</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg: #0a0a0f; --surface: #111118; --border: #1e1e2e;
+    --accent: #00ff94; --accent2: #7c3aed;
+    --text: #e8e8f0; --muted: #555566;
+    --danger: #ff4d6d; --warn: #ffb800;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:var(--bg); color:var(--text); font-family:'Syne',sans-serif; min-height:100vh; overflow-x:hidden; }
+  body::before {
+    content:''; position:fixed; inset:0;
+    background-image: linear-gradient(rgba(0,255,148,0.02) 1px,transparent 1px), linear-gradient(90deg,rgba(0,255,148,0.02) 1px,transparent 1px);
+    background-size:40px 40px; pointer-events:none; z-index:0;
+  }
+  .container { position:relative; z-index:1; max-width:1200px; margin:0 auto; padding:28px 20px; }
+
+  header { display:flex; align-items:center; justify-content:space-between; margin-bottom:28px; flex-wrap:wrap; gap:12px; }
+  .logo { font-size:1rem; font-weight:800; letter-spacing:0.15em; text-transform:uppercase; color:var(--accent); }
+  .header-right { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .status-pill { display:flex; align-items:center; gap:8px; font-family:'Space Mono',monospace; font-size:0.65rem; color:var(--muted); background:var(--surface); border:1px solid var(--border); padding:6px 14px; border-radius:999px; }
+  .dot { width:7px; height:7px; border-radius:50%; background:var(--danger); transition:background 0.3s; }
+  .dot.live { background:var(--accent); box-shadow:0 0 8px var(--accent); animation:pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  /* API Key input */
+  .api-key-wrap { display:flex; align-items:center; gap:8px; }
+  .api-key-input {
+    font-family:'Space Mono',monospace; font-size:0.65rem;
+    background:var(--surface); border:1px solid var(--border);
+    color:var(--text); padding:6px 12px; border-radius:8px;
+    width:220px; outline:none; transition:border 0.2s;
+  }
+  .api-key-input:focus { border-color:var(--accent); }
+  .api-key-input::placeholder { color:var(--muted); }
+  .api-save-btn {
+    font-family:'Space Mono',monospace; font-size:0.65rem; font-weight:700;
+    background:var(--accent); color:#000; border:none; border-radius:8px;
+    padding:6px 12px; cursor:pointer;
+  }
+  .groq-badge { font-family:'Space Mono',monospace; font-size:0.6rem; color:var(--accent2); background:rgba(124,58,237,0.1); border:1px solid rgba(124,58,237,0.3); padding:4px 10px; border-radius:6px; }
+
+  .layout { display:grid; grid-template-columns:1fr 360px; gap:20px; align-items:start; }
+  .left-col { display:flex; flex-direction:column; gap:16px; }
+
+  .cam-panel { background:var(--surface); border:1px solid var(--border); border-radius:16px; overflow:hidden; }
+  .cam-wrap { position:relative; aspect-ratio:4/3; background:#000; }
+  #video { width:100%; height:100%; object-fit:cover; display:block; transform:scaleX(-1); }
+  #overlay { position:absolute; inset:0; width:100%; height:100%; transform:scaleX(-1); }
+  .cam-footer { padding:14px 18px; display:flex; align-items:center; gap:10px; border-top:1px solid var(--border); flex-wrap:wrap; }
+
+  .btn { font-family:'Space Mono',monospace; font-size:0.7rem; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; border:none; border-radius:8px; padding:9px 16px; cursor:pointer; transition:all 0.2s; }
+  .btn-primary { background:var(--accent); color:#000; }
+  .btn-primary:hover { filter:brightness(1.1); transform:translateY(-1px); }
+  .btn-primary:disabled { opacity:0.5; cursor:default; transform:none; }
+  .btn-ghost { background:transparent; color:var(--muted); border:1px solid var(--border); }
+  .btn-ghost:hover { border-color:var(--accent); color:var(--accent); }
+  .btn-warn { background:transparent; color:var(--warn); border:1px solid var(--warn); }
+  .btn-warn:hover { background:var(--warn); color:#000; }
+
+  .convo-panel { background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:20px; }
+  .panel-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; }
+  .section-title { font-family:'Space Mono',monospace; font-size:0.6rem; letter-spacing:0.2em; text-transform:uppercase; color:var(--muted); }
+  .sentence-display { font-size:1.4rem; font-weight:700; line-height:1.5; min-height:60px; word-break:break-word; color:var(--text); }
+  .cursor { display:inline-block; width:3px; height:1.2rem; background:var(--accent); margin-left:2px; vertical-align:middle; animation:blink 1s infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+  .suggestions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; min-height:32px; align-items:center; }
+  .suggestion-chip { font-family:'Space Mono',monospace; font-size:0.7rem; background:rgba(0,255,148,0.08); border:1px solid rgba(0,255,148,0.2); color:var(--accent); padding:5px 12px; border-radius:6px; cursor:pointer; transition:all 0.15s; animation:fadeIn 0.2s; }
+  .suggestion-chip:hover { background:rgba(0,255,148,0.18); }
+  .suggestion-loading { font-family:'Space Mono',monospace; font-size:0.65rem; color:var(--muted); }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(4px)} to{opacity:1;transform:none} }
+
+  .right-col { display:flex; flex-direction:column; gap:16px; }
+
+  .letter-card { background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:24px; text-align:center; position:relative; overflow:hidden; }
+  .letter-card::before { content:''; position:absolute; inset:0; background:radial-gradient(circle at 50% 0%,rgba(0,255,148,0.06),transparent 70%); pointer-events:none; }
+  .letter-label { font-family:'Space Mono',monospace; font-size:0.6rem; letter-spacing:0.2em; text-transform:uppercase; color:var(--muted); margin-bottom:10px; }
+  .big-letter { font-size:6rem; font-weight:800; line-height:1; color:var(--accent); text-shadow:0 0 40px rgba(0,255,148,0.3); transition:all 0.15s; min-height:96px; display:flex; align-items:center; justify-content:center; }
+  .big-letter.no-hand { color:var(--border); text-shadow:none; font-size:2.5rem; }
+  .hold-ring-wrap { display:flex; justify-content:center; margin-top:10px; }
+  .hold-bar { width:80%; height:4px; background:var(--border); border-radius:2px; overflow:hidden; }
+  .hold-fill { height:100%; background:var(--accent); border-radius:2px; width:0%; transition:width 0.1s linear; }
+  .confidence-bar-wrap { margin-top:12px; }
+  .confidence-label { font-family:'Space Mono',monospace; font-size:0.6rem; color:var(--muted); display:flex; justify-content:space-between; margin-bottom:5px; }
+  .confidence-bar { height:3px; background:var(--border); border-radius:2px; overflow:hidden; }
+  .confidence-fill { height:100%; background:var(--accent); border-radius:2px; transition:width 0.2s; width:0%; }
+
+  .word-card { background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:18px; }
+  .word-display { font-size:2rem; font-weight:800; letter-spacing:0.05em; min-height:48px; color:var(--text); word-break:break-all; margin-top:10px; }
+  .hint { font-family:'Space Mono',monospace; font-size:0.6rem; color:var(--muted); line-height:1.8; margin-top:10px; }
+  .hint span { color:var(--accent); }
+
+  .phrases-card { background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:18px; }
+  .phrases-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
+  .phrase-btn { font-family:'Space Mono',monospace; font-size:0.65rem; background:var(--border); border:1px solid transparent; color:var(--text); padding:8px 10px; border-radius:8px; cursor:pointer; transition:all 0.15s; text-align:left; line-height:1.4; }
+  .phrase-btn:hover { border-color:var(--accent2); color:var(--accent); background:rgba(124,58,237,0.1); }
+
+  @media(max-width:800px) { .layout { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="logo">ASL · Translator</div>
+    <div class="header-right">
+      <div class="api-key-wrap">
+        <input class="api-key-input" id="groqKey" type="password" placeholder="Paste Groq API key..." />
+        <button class="api-save-btn" onclick="saveKey()">Save</button>
+      </div>
+      <div class="groq-badge" id="groqBadge">⚡ Groq</div>
+      <div class="status-pill">
+        <div class="dot" id="statusDot"></div>
+        <span id="statusText">checking...</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <div class="left-col">
+      <div class="cam-panel">
+        <div class="cam-wrap">
+          <video id="video" autoplay playsinline muted></video>
+          <canvas id="overlay"></canvas>
+        </div>
+        <div class="cam-footer">
+          <button class="btn btn-primary" id="startBtn" onclick="startCamera()">Start Camera</button>
+          <button class="btn btn-ghost" onclick="addSpace()">+ Space</button>
+          <button class="btn btn-ghost" onclick="backspace()">⌫ Back</button>
+          <button class="btn btn-warn" onclick="clearAll()">Clear All</button>
+        </div>
+      </div>
+
+      <div class="convo-panel">
+        <div class="panel-header">
+          <div class="section-title">Conversation</div>
+          <button class="btn btn-ghost" style="padding:4px 10px;font-size:0.6rem" onclick="speakSentence()">🔊 Speak</button>
+        </div>
+        <div class="sentence-display" id="sentenceDisplay"><span class="cursor"></span></div>
+        <div class="suggestions" id="suggestions"></div>
+      </div>
+    </div>
+
+    <div class="right-col">
+      <div class="letter-card">
+        <div class="letter-label">Detected Letter</div>
+        <div class="big-letter no-hand" id="letterDisplay">✋</div>
+        <div class="hold-ring-wrap">
+          <div class="hold-bar"><div class="hold-fill" id="holdFill"></div></div>
+        </div>
+        <div class="confidence-bar-wrap">
+          <div class="confidence-label"><span>Confidence</span><span id="confText">0%</span></div>
+          <div class="confidence-bar"><div class="confidence-fill" id="confFill"></div></div>
+        </div>
+      </div>
+
+      <div class="word-card">
+        <div class="panel-header">
+          <div class="section-title">Current Word</div>
+          <button class="btn btn-ghost" style="padding:4px 10px;font-size:0.6rem" onclick="confirmWord()">✓ Add Word</button>
+        </div>
+        <div class="word-display" id="wordDisplay"><span class="cursor"></span></div>
+        <div class="hint">Hold letter <span>1.5s</span> to add · <span>Space</span> confirms word</div>
+      </div>
+
+      <div class="phrases-card">
+        <div class="section-title">Quick Phrases</div>
+        <div class="phrases-grid" id="phrasesGrid"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const FLASK_API = 'http://127.0.0.1:5000';
+const GROQ_API = 'https://api.groq.com/openai/v1/chat/completions';
+
+let currentWord = '';
+let sentence = [];
+let holdLetter = null;
+let holdStart = null;
+let lastAdded = null;
+let lastAddedTime = 0;
+const HOLD_MS = 2000;
+let autocompleteTimer = null;
+let isLoadingSuggestions = false;
+let groqApiKey = localStorage.getItem('groq_api_key') || '';
+
+const PHRASES = [
+  "I need help", "Thank you", "Please repeat",
+  "I don't understand", "Yes", "No",
+  "How are you?", "Nice to meet you",
+  "Can you help me?", "I am fine",
+  "Please wait", "See you later"
+];
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+window.onload = () => {
+  if (groqApiKey) {
+    document.getElementById('groqKey').value = groqApiKey;
+    document.getElementById('groqBadge').textContent = '⚡ Groq Connected';
+    document.getElementById('groqBadge').style.color = 'var(--accent)';
+  }
+  renderPhrases();
+  checkHealth();
+  setInterval(checkHealth, 10000);
+};
+
+function saveKey() {
+  const key = document.getElementById('groqKey').value.trim();
+  if (!key) return;
+  groqApiKey = key;
+  localStorage.setItem('groq_api_key', key);
+  document.getElementById('groqBadge').textContent = '⚡ Groq Connected';
+  document.getElementById('groqBadge').style.color = 'var(--accent)';
+}
+
+// ── Phrases ───────────────────────────────────────────────────────────────────
+function renderPhrases() {
+  document.getElementById('phrasesGrid').innerHTML = PHRASES.map(p =>
+    `<button class="phrase-btn" onclick="usePhrase('${p.replace(/'/g, "\\'")}')">${p}</button>`
+  ).join('');
+}
+
+function usePhrase(phrase) {
+  sentence.push(...phrase.trim().split(/\s+/));
+  currentWord = '';
+  renderWord(); renderSentence();
+  triggerAutocomplete();
+  speak(phrase);
+}
+
+// ── Camera ────────────────────────────────────────────────────────────────────
+async function startCamera() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width:640, height:480 } });
+    const video = document.getElementById('video');
+    video.srcObject = stream;
+    await video.play();
+    const btn = document.getElementById('startBtn');
+    btn.textContent = 'Running...'; btn.disabled = true;
+    const canvas = document.getElementById('overlay');
+    canvas.width = video.videoWidth || 640;
+    canvas.height = video.videoHeight || 480;
+    setInterval(sendFrame, 150);
+  } catch(e) { alert('Camera access denied: ' + e.message); }
+}
+
+async function sendFrame() {
+  const video = document.getElementById('video');
+  if (!video.videoWidth) return;
+  const c = document.createElement('canvas');
+  c.width = video.videoWidth; c.height = video.videoHeight;
+  c.getContext('2d').drawImage(video, 0, 0);
+  try {
+    const res = await fetch(`${FLASK_API}/predict`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ image: c.toDataURL('image/jpeg', 0.5) })
+    });
+    const data = await res.json();
+    updateUI(data);
+    drawLandmarks(data.landmarks, video.videoWidth, video.videoHeight);
+  } catch {}
+}
+
+// ── UI ────────────────────────────────────────────────────────────────────────
+function updateUI(data) {
+  const letterEl = document.getElementById('letterDisplay');
+  const confFill = document.getElementById('confFill');
+  const confText = document.getElementById('confText');
+  const holdFill = document.getElementById('holdFill');
+
+  if (!data.letter) {
+    letterEl.textContent = '✋'; letterEl.className = 'big-letter no-hand';
+    confFill.style.width = '0%'; confText.textContent = '0%';
+    holdFill.style.width = '0%';
+    holdLetter = null; holdStart = null; return;
+  }
+
+  letterEl.textContent = data.letter.toUpperCase();
+  letterEl.className = 'big-letter';
+  confFill.style.width = data.confidence + '%';
+  confText.textContent = data.confidence + '%';
+
+  const now = Date.now();
+  if (data.letter === holdLetter) {
+    const elapsed = now - (holdStart || now);
+    holdFill.style.width = Math.min((elapsed / HOLD_MS) * 100, 100) + '%';
+    if (elapsed >= HOLD_MS && (data.letter !== lastAdded || (now - lastAddedTime) > 2500)) {
+      addLetter(data.letter);
+      lastAdded = data.letter; lastAddedTime = now; holdStart = now;
+    }
+  } else {
+    holdLetter = data.letter; holdStart = now; holdFill.style.width = '0%';
+  }
+}
+
+// ── Word / sentence ───────────────────────────────────────────────────────────
+function addLetter(letter) {
+  const l = letter.toLowerCase();
+  if (l === 'space') { addSpace(); return; }
+  if (l === 'del' || l === 'delete') { backspace(); return; }
+  if (l === 'nothing') return;
+  currentWord += letter.toUpperCase();
+  renderWord();
+}
+
+function addSpace() { confirmWord(); }
+
+function confirmWord() {
+  if (currentWord.trim()) {
+    sentence.push(currentWord.trim());
+    currentWord = '';
+    renderWord(); renderSentence();
+    triggerAutocomplete();
+  }
+}
+
+function backspace() {
+  if (currentWord.length > 0) { currentWord = currentWord.slice(0,-1); renderWord(); }
+  else if (sentence.length > 0) { currentWord = sentence.pop(); renderWord(); renderSentence(); }
+}
+
+function clearAll() {
+  currentWord = ''; sentence = [];
+  renderWord(); renderSentence();
+  document.getElementById('suggestions').innerHTML = '';
+}
+
+function renderWord() {
+  document.getElementById('wordDisplay').innerHTML = currentWord + '<span class="cursor"></span>';
+}
+
+function renderSentence() {
+  const words = [...sentence, currentWord].filter(Boolean);
+  document.getElementById('sentenceDisplay').innerHTML = (words.join(' ') || '') + '<span class="cursor"></span>';
+}
+
+// ── Groq autocomplete ─────────────────────────────────────────────────────────
+function triggerAutocomplete() {
+  clearTimeout(autocompleteTimer);
+  autocompleteTimer = setTimeout(fetchSuggestions, 700);
+}
+
+async function fetchSuggestions() {
+  if (!groqApiKey) {
+    document.getElementById('suggestions').innerHTML =
+      '<span class="suggestion-loading">paste groq key above for suggestions</span>';
+    return;
+  }
+  const context = sentence.join(' ');
+  if (!context.trim() || isLoadingSuggestions) return;
+  isLoadingSuggestions = true;
+
+  document.getElementById('suggestions').innerHTML =
+    '<span class="suggestion-loading">thinking...</span>';
+
+  try {
+    const res = await fetch(GROQ_API, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${groqApiKey}`
+      },
+      body: JSON.stringify({
+        model: 'llama-3.3-70b-versatile',
+        max_tokens: 80,
+        messages: [
+          {
+            role: 'system',
+            content: 'You help a mute person communicate. Given their partial sentence, suggest 3 short natural completions or next phrases. Reply ONLY with a JSON array of 3 strings. No markdown, no explanation.'
+          },
+          {
+            role: 'user',
+            content: `Partial sentence: "${context}"\nSuggest 3 continuations as JSON array:`
+          }
+        ]
+      })
+    });
+
+    const data = await res.json();
+    const text = data.choices?.[0]?.message?.content || '[]';
+    const cleaned = text.replace(/```json|```/g, '').trim();
+    const suggestions = JSON.parse(cleaned);
+
+    document.getElementById('suggestions').innerHTML = suggestions.map(s =>
+      `<span class="suggestion-chip" onclick="useSuggestion('${s.replace(/'/g,"\\'")}')">${s}</span>`
+    ).join('');
+  } catch {
+    document.getElementById('suggestions').innerHTML = '';
+  } finally {
+    isLoadingSuggestions = false;
+  }
+}
+
+function useSuggestion(text) {
+  sentence.push(...text.trim().split(/\s+/));
+  currentWord = '';
+  renderWord(); renderSentence();
+  triggerAutocomplete();
+}
+
+// ── TTS ───────────────────────────────────────────────────────────────────────
+function speak(text) {
+  if (!text) return;
+  const utt = new SpeechSynthesisUtterance(text);
+  utt.rate = 0.9;
+  speechSynthesis.speak(utt);
+}
+
+function speakSentence() {
+  speak([...sentence, currentWord].filter(Boolean).join(' '));
+}
+
+// ── Landmarks ─────────────────────────────────────────────────────────────────
+function drawLandmarks(landmarks, vw, vh) {
+  const canvas = document.getElementById('overlay');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!landmarks || !landmarks.length) return;
+  const connections = [
+    [0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],
+    [0,9],[9,10],[10,11],[11,12],[0,13],[13,14],[14,15],[15,16],
+    [0,17],[17,18],[18,19],[19,20],[5,9],[9,13],[13,17]
+  ];
+  ctx.strokeStyle = 'rgba(0,255,148,0.55)'; ctx.lineWidth = 2;
+  for (const [a,b] of connections) {
+    const pa = landmarks[a], pb = landmarks[b];
+    ctx.beginPath();
+    ctx.moveTo(pa[0]*canvas.width, pa[1]*canvas.height);
+    ctx.lineTo(pb[0]*canvas.width, pb[1]*canvas.height);
+    ctx.stroke();
+  }
+  for (const [x,y] of landmarks) {
+    ctx.beginPath();
+    ctx.arc(x*canvas.width, y*canvas.height, 4, 0, Math.PI*2);
+    ctx.fillStyle = '#00ff94'; ctx.fill();
+  }
+}
+
+// ── Health ────────────────────────────────────────────────────────────────────
+async function checkHealth() {
+  try {
+    const r = await fetch(`${FLASK_API}/health`);
+    if (r.ok) {
+      document.getElementById('statusDot').classList.add('live');
+      document.getElementById('statusText').textContent = 'api ready';
+    }
+  } catch {
+    document.getElementById('statusDot').classList.remove('live');
+    document.getElementById('statusText').textContent = 'api offline';
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+# Dataset - too large for GitHub
+asl_alphabet_train/
+
+# Model files - too large for GitHub  
+asl_model.pkl
+label_encoder.pkl
+landmarks.csv
+
+# MediaPipe model
+hand_landmarker.task
+
+# Python
+__pycache__/
+*.pyc
+.env
+
+# VS Code
+.vscode/
